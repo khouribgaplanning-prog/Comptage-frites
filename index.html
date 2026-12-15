@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comptage portions frites</title>
+<meta name="claude:search" content="Outil pour compter les portions de frites, crinkle / round cut et McFlavor à partir du rapport PDF Hourly Product Mix Usage. On importe le PDF, on choisit les heures, et la page affiche le total par heure et par produit. Une recherche libre compte aussi n importe quel produit par nom ou code. Petite calculette de restaurant, comptage par tranche horaire.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#163543);--ink:light-dark(#13242e,#e8f1f3);--mute:light-dark(#4d6470,#9fb6bf);--acc:#d6127e;--brn:light-dark(#a8551b,#e0965c);--line:light-dark(#d8dccf,#2a4450);--card:light-dark(#fff,#122833)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0}
+.w{max-width:1000px;margin:0 auto;padding:0 16px}
+button,input{font:inherit}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sea);padding:28px 0 24px}
+header h1{font-size:clamp(30px,6vw,44px)}
+header p{margin:6px 0 0;color:var(--mute)}
+#drop{margin-top:18px;border:2px dashed var(--ink);border-radius:14px;padding:22px;text-align:center;background:var(--bg);cursor:pointer}
+#drop.on{border-color:var(--acc);background:light-dark(#fde7f2,#3a1428)}
+#drop strong{display:block;font-size:19px}
+#drop span{color:var(--mute);font-size:14px}
+#pick{display:inline-block;margin-top:10px;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-weight:600;min-height:44px;cursor:pointer}
+#pick:focus-visible,.h:focus-visible,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#file{display:none}
+#msg{margin-top:10px;font-size:14px;min-height:1.5em}
+</style>
+<header>
+ <div class="w">
+  <h1>Comptage des portions de frites</h1>
+  <p>Importe le rapport « Hourly Product Mix Usage » (PDF) et la page fait le compte.</p>
+  <div id="drop" tabindex="0">
+   <strong>Dépose le PDF ici</strong>
+   <span>ou</span><br>
+   <button id="pick" type="button">Choisir le fichier</button>
+   <input id="file" type="file" accept="application/pdf,.pdf" multiple>
+  </div>
+  <div id="msg">Chargement du lecteur PDF…</div>
+ </div>
+</header>
+
+<style>
+#hours{padding:20px 0 6px}
+#hours h2{font-size:20px;margin-bottom:8px}
+.hg{display:flex;flex-wrap:wrap;gap:6px}
+.h{min-width:44px;min-height:44px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-weight:600;cursor:pointer}
+.h.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn{min-height:44px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:10px;padding:0 14px;font-weight:600;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style>
+<section id="hours" class="w">
+ <h2>Heures à compter</h2>
+ <div class="hg" id="hg"></div>
+ <div class="row">
+  <button class="btn" type="button" data-p="19,20,21">19h – 21h</button>
+  <button class="btn" type="button" data-p="11,12,13,14">Midi 11h – 14h</button>
+  <button class="btn" type="button" data-p="all">Toute la journée</button>
+  <button class="btn" type="button" data-p="">Aucune</button>
+ </div>
+ <h2 style="margin-top:18px"><label for="q">Recherche libre</label></h2>
+ <div class="row" style="margin-top:4px">
+  <input id="q" type="search" placeholder="Nom ou code : McFlurry, Big Mac, 4713…" autocomplete="off" style="flex:1 1 240px;font-size:16px;padding:10px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)">
+  <button class="btn" type="button" id="qx">Effacer</button>
+ </div>
+ <p class="small" style="margin:4px 0 0">Plusieurs recherches : sépare-les par une virgule (ex. « kitkat, oreo »). Le résultat s'affiche dans chaque rapport.</p>
+</section>
+
+<style>
+#res{padding:18px 0 30px}
+.day{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+.day h2{font-size:24px}
+.day .sub{color:var(--mute);font-size:14px;margin-top:4px}
+.big{display:flex;align-items:baseline;gap:10px;margin:14px 0 6px;flex-wrap:wrap}
+.big b{font-size:clamp(48px,12vw,72px);font-weight:800;line-height:1;color:var(--acc)}
+.big span{font-size:18px;font-weight:600}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+thead th{font-size:13px;color:var(--mute);font-weight:600}
+tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
+.off td{color:var(--mute);text-decoration:line-through}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.small{font-size:13px;color:var(--mute)}
+.warn{color:var(--brn);font-size:14px;margin-top:8px}
+td input{width:20px;height:20px;vertical-align:middle;accent-color:var(--acc)}
+.empty{color:var(--mute);text-align:center;padding:30px 0}
+.srch{margin:14px 0 4px;padding:12px;border-radius:10px;background:var(--sea)}
+.srch h3{margin:0 0 6px;font-size:18px;font-weight:800}
+.srch h3 span{color:var(--acc)}
+</style>
+<section id="res" class="w"><p class="empty">Aucun rapport importé pour l'instant.</p></section>
+
+<style>
+#cfg{padding:0 0 40px}
+#cfg h2{font-size:20px;margin-bottom:6px}
+.cf{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.cf label{font-weight:600;font-size:14px}
+.cf input[type=text]{width:100%;font-size:16px;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+</style>
+<section id="cfg" class="w">
+ <details>
+  <summary>Réglages : codes produits par catégorie</summary>
+  <p class="small">Codes (Id) du rapport, séparés par des virgules. Si un produit change de code ou de nom, ajoute-le ici. Les lignes « frite / fries / crinkle » non comptées sont listées sous chaque résultat.</p>
+  <div class="cf" id="cf"></div>
+  <div class="row"><button class="btn" type="button" id="reset">Remettre les codes par défaut</button></div>
+ </details>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script id="core">
+/*CORE*/
+function parseItems(pages){
+  // pages: [{items:[{str,x,y,w}]}]  y = baseline, grows upward
+  const rows=[];let cols=null,idX=null,date='';
+  const dateRe=/^\d{2}\.\d{2}\.\d{4}$/;
+  pages.forEach((pg,pi)=>{
+    const tk=[];
+    for(const it of pg.items){
+      const s=it.str;if(!s||!s.trim())continue;
+      const n=s.length,cw=(it.w||0)/n;
+      const re=/\S+/g;let m;
+      while((m=re.exec(s))){tk.push({t:m[0],x:it.x+cw*(m.index+m[0].length/2),x0:it.x+cw*m.index,y:it.y})}
+    }
+    // date of the report: token just under the title
+    if(pi===0){
+      const ti=tk.find(t=>t.t==='Report'||t.t==='Hourly');
+      const ds=tk.filter(t=>dateRe.test(t.t));
+      if(ds.length){ds.sort((a,b)=>ti?Math.abs(a.y-ti.y)-Math.abs(b.y-ti.y):0);
+        const below=ti?ds.filter(d=>d.y<ti.y).sort((a,b)=>b.y-a.y):[];
+        date=(below[0]||ds[0]).t}
+    }
+    // header
+    const tot=tk.find(t=>t.t==='Total'&&tk.some(u=>u.t==='Id'&&Math.abs(u.y-t.y)<3));
+    let hy=null;
+    if(tot){
+      hy=tot.y;
+      const hd=tk.filter(t=>Math.abs(t.y-hy)<3);
+      const c=[];for(let h=0;h<24;h++){const f=hd.find(t=>t.t===String(h));if(f)c[h]=f.x}
+      if(c.filter(v=>v!=null).length===24){c[24]=tot.x;cols=c}
+      const idt=hd.find(t=>t.t==='Id');if(idt)idX=idt.x;
+    }
+    if(!cols)return;
+    const step=(cols[23]-cols[0])/23,tol=step*0.45;
+    const colOf=x=>{let b=-1,bd=1e9;cols.forEach((c,i)=>{const d=Math.abs(c-x);if(d<bd){bd=d;b=i}});return bd<=tol?b:-1};
+    const top=hy==null?1e9:hy-3;
+    const nums=[],ids=[],names=[];
+    for(const t of tk){
+      if(t.y>=top)continue;
+      if(/^-?\d+$/.test(t.t)&&t.x>cols[0]-tol){const c=colOf(t.x);if(c>=0)nums.push({...t,c,v:+t.t});continue}
+      if(/^\d{3,5}$/.test(t.t)&&t.x<cols[0]-tol&&(idX==null||Math.abs(t.x-idX)<40)){ids.push(t);continue}
+      if(t.x<cols[0]-tol)names.push(t);
+    }
+    // group numbers by line
+    nums.sort((a,b)=>b.y-a.y);
+    const lines=[];
+    for(const n of nums){const l=lines.find(l=>Math.abs(l.y-n.y)<2.5);if(l)l.n.push(n);else lines.push({y:n.y,n:[n]})}
+    const prow=[];
+    for(const l of lines){
+      if(l.n.length<20)continue;
+      const v=new Array(25).fill(null);l.n.forEach(n=>{if(v[n.c]==null)v[n.c]=n.v});
+      let id=null,bd=9;
+      for(const t of ids){const d=Math.abs(t.y-l.y);if(d<bd){bd=d;id=t}}
+      // "Total" line has no id
+      if(!id)continue;
+      prow.push({id:id.t,y:l.y,v,name:[]});
+    }
+    // names: nearest row, excluding words exactly on Id col
+    for(const t of names){
+      if(t.t==='Total')continue;
+      let r=null,bd=16;for(const p of prow){const d=Math.abs(p.y-t.y);if(d<bd){bd=d;r=p}}
+      if(r)r.name.push(t);
+    }
+    for(const p of prow){
+      p.name.sort((a,b)=>(b.y-a.y)||(a.x0-b.x0));
+      const lns=[];for(const t of p.name){const l=lns.find(l=>Math.abs(l.y-t.y)<2);if(l)l.w.push(t.t);else lns.push({y:t.y,w:[t.t]})}
+      const h=p.v.slice(0,24).map(x=>x||0);
+      const s=h.reduce((a,b)=>a+b,0);
+      rows.push({id:p.id,name:lns.map(l=>l.w.join(' ')).join(' ').trim(),h,total:p.v[24],ok:p.v[24]==null||p.v[24]===s,page:pi+1});
+    }
+  });
+  return {date,rows};
+}
+/*ENDCORE*/
+</script>
+<script>
+{
+const DEF=[
+ {k:'frites',label:'Frites',ids:'4740,4741,4744,4745,4750,4751,4752',on:true},
+ {k:'crinkle',label:'Crinkle / Round Cut',ids:'9466,9467,9468,9469,9893,9894,9895,9896',on:true},
+ {k:'mcflavor',label:'McFlavor',ids:'9237,9249',on:true},
+ {k:'mcshaker',label:'McShaker Fries',ids:'9485,9486',on:true}
+];
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cats=ls.get('fr_cats',null)||JSON.parse(JSON.stringify(DEF));
+DEF.forEach(d=>{if(!cats.find(c=>c.k===d.k))cats.push({...d})});
+if(!ls.get('fr_v2',false)){const s=cats.find(c=>c.k==='mcshaker');if(s)s.on=true;ls.set('fr_cats',cats);ls.set('fr_v2',true)}
+let hours=new Set(ls.get('fr_hours',[19,20,21]));
+let reports=[];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const msg=$('msg');
+
+function drawHours(){
+  $('hg').innerHTML=Array.from({length:24},(_,h)=>`<button type="button" class="h${hours.has(h)?' on':''}" data-h="${h}" aria-pressed="${hours.has(h)}">${h}h</button>`).join('');
+}
+$('hg').addEventListener('click',e=>{const b=e.target.closest('.h');if(!b)return;const h=+b.dataset.h;hours.has(h)?hours.delete(h):hours.add(h);save();drawHours();render()});
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.p;hours=new Set(p==='all'?Array.from({length:24},(_,i)=>i):p?p.split(',').map(Number):[]);save();drawHours();render()}));
+function save(){ls.set('fr_hours',[...hours]);ls.set('fr_cats',cats)}
+
+function drawCfg(){
+  $('cf').innerHTML=cats.map((c,i)=>`<div><label for="ci${i}">${esc(c.label)}</label><input type="text" id="ci${i}" data-i="${i}" value="${esc(c.ids)}" inputmode="numeric"></div>`).join('');
+}
+$('cf').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;cats[i].ids=e.target.value;save();render()});
+$('reset').addEventListener('click',()=>{cats=JSON.parse(JSON.stringify(DEF));save();drawCfg();render()});
+
+const idList=c=>c.ids.split(/[^0-9]+/).filter(Boolean);
+const hs=()=>[...hours].sort((a,b)=>a-b);
+const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[®™]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+let query=ls.get('fr_q','');
+$('q').value=query;
+let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>{query=$('q').value;ls.set('fr_q',query);render()},200)});
+$('qx').addEventListener('click',()=>{$('q').value='';query='';ls.set('fr_q','');render()});
+
+function render(){
+  const R=$('res');
+  if(!reports.length){R.innerHTML='<p class="empty">Aucun rapport importé pour l\'instant.</p>';return}
+  const H=hs();
+  R.innerHTML=reports.map((r,ri)=>{
+    if(r.err)return `<div class="day"><h2>${esc(r.file)}</h2><p class="warn">${esc(r.err)}</p></div>`;
+    const sumH=row=>H.reduce((a,h)=>a+row.h[h],0);
+    let grand=0;const perH=H.map(()=>0);
+    const used=new Set();
+    const catRows=cats.map((c,ci)=>{
+      const ids=idList(c);const rs=r.rows.filter(x=>ids.includes(x.id));rs.forEach(x=>used.add(x));
+      const v=H.map(h=>rs.reduce((a,x)=>a+x.h[h],0));const t=v.reduce((a,b)=>a+b,0);
+      if(c.on){grand+=t;v.forEach((x,i)=>perH[i]+=x)}
+      return {c,ci,rs,v,t};
+    });
+    const head=`<tr><th>Catégorie</th>${H.map(h=>`<th>${h}h</th>`).join('')}<th>Total</th><th title="Compter dans le total">Compter</th></tr>`;
+    const body=catRows.map(o=>`<tr class="${o.c.on?'':'off'}"><td>${esc(o.c.label)}</td>${o.v.map(x=>`<td>${x}</td>`).join('')}<td><b>${o.t}</b></td><td><input type="checkbox" data-c="${o.ci}" ${o.c.on?'checked':''} aria-label="Compter ${esc(o.c.label)}"></td></tr>`).join('');
+    const tot=`<tr class="tot"><td>Total</td>${perH.map(x=>`<td>${x}</td>`).join('')}<td>${grand}</td><td></td></tr>`;
+    const det=catRows.map(o=>o.rs.length?`<tr><td colspan="${H.length+3}"><b>${esc(o.c.label)}</b></td></tr>`+o.rs.map(x=>`<tr><td>${esc(x.id)} ${esc(x.name)}</td>${H.map(h=>`<td>${x.h[h]}</td>`).join('')}<td>${sumH(x)}</td><td></td></tr>`).join(''):'').join('');
+    const others=r.rows.filter(x=>!used.has(x)&&/frit|fries|crinkle|round cut|mcflavor|shaker/i.test(x.name));
+    const oth=others.length?`<details><summary>Autres lignes avec frites, non comptées (${others.length})</summary><p class="small">Menus et autres produits. Pour en compter un, ajoute son code dans les réglages en bas de page.</p><div class="scroll"><table><thead><tr><th>Produit</th>${H.map(h=>`<th>${h}h</th>`).join('')}<th>Total</th></tr></thead><tbody>${others.map(x=>`<tr><td>${esc(x.id)} ${esc(x.name)}</td>${H.map(h=>`<td>${x.h[h]}</td>`).join('')}<td>${sumH(x)}</td></tr>`).join('')}</tbody></table></div></details>`:'';
+    const bad=r.rows.filter(x=>!x.ok);
+    const warn=bad.length?`<p class="warn">Attention : ${bad.length} ligne(s) dont la somme des heures ne correspond pas au total du rapport (${bad.map(b=>esc(b.id)).join(', ')}). Vérifie à la main.</p>`:'';
+    const lbl=H.length===24?'toute la journée':H.length?H.map(h=>h+'h').join(' + '):'aucune heure choisie';
+    let srch='';
+    const terms=query.split(',').map(norm).filter(Boolean);
+    if(terms.length){
+      const m=r.rows.filter(x=>{const n=norm(x.id+' '+x.name);return terms.some(t=>n.includes(t))});
+      const pv=H.map(h=>m.reduce((a,x)=>a+x.h[h],0)),st=pv.reduce((a,b)=>a+b,0);
+      srch=`<div class="srch"><h3>Recherche « ${esc(query.trim())} » : <span>${st}</span></h3>`+(m.length?`<div class="scroll"><table><thead><tr><th>Produit</th>${H.map(h=>`<th>${h}h</th>`).join('')}<th>Total</th></tr></thead><tbody>${m.map(x=>`<tr><td>${esc(x.id)} ${esc(x.name)}</td>${H.map(h=>`<td>${x.h[h]}</td>`).join('')}<td><b>${sumH(x)}</b></td></tr>`).join('')}<tr class="tot"><td>Total (${m.length} ligne${m.length>1?'s':''})</td>${pv.map(x=>`<td>${x}</td>`).join('')}<td>${st}</td></tr></tbody></table></div>`:'<p class="small">Aucun produit trouvé dans ce rapport.</p>')+`</div>`;
+    }
+    return `<div class="day"><h2>Rapport du ${esc(r.date||'?')}</h2><div class="sub">${esc(r.file)} · ${r.rows.length} produits lus</div>${srch}
+      <div class="big"><b>${grand}</b><span>portions · ${esc(lbl)}</span></div>
+      <div class="scroll"><table><thead>${head}</thead><tbody>${body}${tot}</tbody></table></div>${warn}
+      <details><summary>Détail par produit</summary><div class="scroll"><table><thead><tr><th>Produit</th>${H.map(h=>`<th>${h}h</th>`).join('')}<th>Total</th><th></th></tr></thead><tbody>${det}</tbody></table></div></details>
+      ${oth}
+      <div class="row"><button class="btn" type="button" data-copy="${ri}">Copier le résultat</button></div></div>`;
+  }).join('');
+}
+$('res').addEventListener('change',e=>{const c=e.target.dataset.c;if(c==null)return;cats[c].on=e.target.checked;save();render()});
+$('res').addEventListener('click',e=>{
+  const b=e.target.closest('[data-copy]');if(!b)return;const r=reports[b.dataset.copy];const H=hs();
+  let g=0;const lines=cats.filter(c=>c.on).map(c=>{const ids=idList(c);const t=r.rows.filter(x=>ids.includes(x.id)).reduce((a,x)=>a+H.reduce((s,h)=>s+x.h[h],0),0);g+=t;return `${c.label} : ${t}`});
+  const txt=`Portions ${r.date} (${H.map(h=>h+'h').join('+')})\n${lines.join('\n')}\nTotal : ${g}`;
+  navigator.clipboard.writeText(txt).then(()=>{b.textContent='Copié ✓';setTimeout(()=>b.textContent='Copier le résultat',1500)},()=>{b.textContent='Copie impossible'});
+});
+
+async function readPdf(file){
+  const buf=await file.arrayBuffer();
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+  const pages=[];
+  for(let p=1;p<=doc.numPages;p++){
+    msg.textContent=`Lecture de ${file.name} : page ${p}/${doc.numPages}…`;
+    const pg=await doc.getPage(p);const tc=await pg.getTextContent();
+    pages.push({items:tc.items.filter(i=>'str' in i).map(i=>({str:i.str,x:i.transform[4],y:i.transform[5],w:i.width}))});
+  }
+  return parseItems(pages);
+}
+async function handle(files){
+  if(typeof pdfjsLib==='undefined'){msg.textContent='Le lecteur PDF ne s\'est pas chargé. Vérifie la connexion internet et recharge la page.';return}
+  const out=[];
+  for(const f of files){
+    try{const r=await readPdf(f);r.file=f.name;if(!r.rows.length)r.err='Aucune ligne de produit trouvée : est-ce bien le rapport Hourly Product Mix Usage ?';out.push(r)}
+    catch(e){out.push({file:f.name,err:'Impossible de lire ce PDF ('+(e&&e.message||e)+').'})}
+  }
+  reports=out;msg.textContent=out.length?`${out.length} rapport(s) lu(s).`:'';
+  render();
+  document.getElementById('res').scrollIntoView({behavior:'smooth'});
+}
+const drop=$('drop'),inp=$('file');
+$('pick').addEventListener('click',e=>{e.stopPropagation();inp.click()});
+drop.addEventListener('click',()=>inp.click());
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}});
+inp.addEventListener('change',()=>{if(inp.files.length)handle([...inp.files]);inp.value=''});
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>{const f=[...e.dataTransfer.files].filter(f=>/pdf$/i.test(f.name)||f.type==='application/pdf');if(f.length)handle(f)});
+
+if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';msg.textContent='Prêt. Importe le rapport du jour.'}
+else msg.textContent='Le lecteur PDF ne s\'est pas chargé. Vérifie la connexion internet et recharge la page.';
+drawHours();drawCfg();render();
+}
+</script>
+</body>
+</html>
